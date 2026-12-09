@@ -1,0 +1,6 @@
+{
+  "appId": "tr.org.ssyz.evren.plaka",
+  "appName": "EVREN Plaka",
+  "webDir": "public",
+  "android": { "allowMixedContent": false }
+}

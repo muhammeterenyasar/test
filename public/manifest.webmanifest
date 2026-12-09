@@ -1,0 +1,9 @@
+{
+  "name": "EVREN Plaka Tanıma",
+  "short_name": "Plaka",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0C1016",
+  "theme_color": "#0C1016",
+  "icons": [{ "src": "ikon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
