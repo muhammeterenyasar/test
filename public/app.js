@@ -197,7 +197,10 @@ function sonucGoster(kaynak, tespitler, ms, tespitMs) {
       ? `<div class="plakaMetin ${o.gecerli ? "" : "supheli"}">${kacis(o.metin || "—")}</div>
          <div class="sinif">${o.gecerli ? "TR biçimine uygun" : "Biçim tutmadı"} · okuma %${(o.guven * 100).toFixed(0)}${o.duzeltme ? ` · ${o.duzeltme} karakter düzeltildi` : ""}</div>`
       : "";
-    satir.innerHTML = `<div class="bilgi">${okumaHtml}<div class="sinif">Tespit <span class="guv">%${(t.guven * 100).toFixed(1)}</span> · ${kacis(sinifAdi(t.sinif))}</div></div>`;
+    const tespitHtml = t.tamKare
+      ? `<div class="sinif">Plaka kareyi dolduruyor; tüm kare okundu</div>`
+      : `<div class="sinif">Tespit <span class="guv">%${(t.guven * 100).toFixed(1)}</span> · ${kacis(sinifAdi(t.sinif))}</div>`;
+    satir.innerHTML = `<div class="bilgi">${okumaHtml}${tespitHtml}</div>`;
     satir.prepend(kc); liste.append(satir);
   }
 }
@@ -297,12 +300,47 @@ async function cek() {
   s.addEventListener("touchmove", (e) => { if (kamAkis && e.touches.length === 2 && bas) zoomUygula(basZoom * mesafe(e.touches) / bas); }, { passive: true });
   s.addEventListener("touchend", () => { bas = 0; }, { passive: true });
 })();
+/* Yakın çekim kurtarma: model, kareyi dolduran plakayı (genişliğin ~%70'i ve üstü) bulamıyor.
+   Hiç tespit yoksa fotoğrafı küçültüp gri boşluğun ortasına koyarak tekrar dener (plaka "uzaklaşır");
+   o da olmazsa kareyi bütünüyle plaka sayıp okumayı dener. */
+async function yakinCekimKurtar(bmp) {
+  const w = bmp.width, h = bmp.height;
+  const pad = document.createElement("canvas"); pad.width = w; pad.height = h;
+  const px = pad.getContext("2d");
+  for (const s of [0.5, 0.33]) {
+    const ox = (w * (1 - s)) / 2, oy = (h * (1 - s)) / 2;
+    px.fillStyle = "rgb(114,114,114)"; px.fillRect(0, 0, w, h);
+    px.drawImage(bmp, ox, oy, w * s, h * s);
+    const eski = okumaSiniri; okumaSiniri = 0;              // okumayı asıl fotoğrafta yapacağız
+    const r = await tahmin(pad, w, h);
+    okumaSiniri = eski;
+    if (!r.tespitler.length) continue;
+    for (const t of r.tespitler) {
+      const k = t.kutu;
+      t.kutu = [(k[0] - ox) / s, (k[1] - oy) / s, (k[2] - ox) / s, (k[3] - oy) / s].map((v, i) => Math.max(0, Math.min(i % 2 ? h : w, v)));
+      if (OCR.hazir) t.okuma = await OCR.oku(bmp, t.kutu).catch(() => null);
+    }
+    return r.tespitler;
+  }
+  if (OCR.hazir) {
+    const o = await OCR.oku(bmp, [0, 0, w, h]).catch(() => null);
+    if (o?.gecerli) return [{ kutu: [0, 0, w, h], guven: 0, sinif: -1, okuma: o, tamKare: true }];
+  }
+  return [];
+}
+
 async function calistir(bmp) {
   if (mesgul) return; mesgul = true;
   rozet("Çalışıyor…");
   try {
     okumaSiniri = 10;
-    const { tespitler, ms, tespitMs } = await tahmin(bmp, bmp.width, bmp.height);
+    let { tespitler, ms, tespitMs } = await tahmin(bmp, bmp.width, bmp.height);
+    if (!tespitler.length) {
+      rozet("Yakın çekim deneniyor…");
+      const t0 = performance.now();
+      tespitler = await yakinCekimKurtar(bmp);
+      ms += Math.round(performance.now() - t0);
+    }
     $("ipucu").hidden = true; $("tuval").hidden = false; $("sahne").classList.remove("bos");
     ciz($("tuval").getContext("2d"), bmp, bmp.width, bmp.height, tespitler);
     sonucGoster(bmp, tespitler, ms, tespitMs);
