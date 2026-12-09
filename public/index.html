@@ -18,14 +18,22 @@
   <section id="sahne" class="sahne bos">
     <video id="video" playsinline muted hidden></video>
     <canvas id="tuval" hidden></canvas>
+    <div id="kameraKatman" class="kameraKatman" hidden>
+      <div class="zoomSatir">
+        <input id="zoom" type="range" min="1" max="5" step="0.1" value="1" aria-label="Yakınlaştırma">
+        <b id="zoomDeger">1.0×</b>
+      </div>
+      <div class="kameraAlt">
+        <button id="kameraKapat" class="yuvarlak" aria-label="Kapat">✕</button>
+        <button id="deklansor" class="deklansor" aria-label="Fotoğraf çek"></button>
+        <span class="yuvarlak bos-yer"></span>
+      </div>
+    </div>
     <div id="ipucu" class="ipucu">Bir araç fotoğrafı çek ya da galeriden seç.<br><small>Model telefonda çalışır; görüntü hiçbir yere gönderilmez.</small></div>
   </section>
 
   <div class="dugmeler">
-    <label class="dugme ana">
-      <input id="kamera" type="file" accept="image/*" capture="environment" hidden>
-      Fotoğraf çek
-    </label>
+    <button id="kameraAc" class="dugme ana">Fotoğraf çek</button>
     <label class="dugme">
       <input id="galeri" type="file" accept="image/*" hidden>
       Galeri

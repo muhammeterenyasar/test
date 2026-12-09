@@ -204,14 +204,99 @@ function sonucGoster(kaynak, tespitler, ms, tespitMs) {
 
 /* ---------- Fotoğraf ---------- */
 let sonGorsel = null;
+const AZAMI_KENAR = 2560;   // 50 MP'lik fotoğraflar bellek/tuval sınırını aşmasın
+async function kucult(bmp) {
+  const b = Math.max(bmp.width, bmp.height);
+  if (b <= AZAMI_KENAR) return bmp;
+  const o = AZAMI_KENAR / b;
+  const k = await createImageBitmap(bmp, { resizeWidth: Math.round(bmp.width * o), resizeHeight: Math.round(bmp.height * o), resizeQuality: "high" });
+  bmp.close?.();
+  return k;
+}
 async function gorselIsle(dosya) {
   if (!dosya) return;
   if (!oturum) { rozet("Önce model yükleyin", "hata"); return; }
-  canliDurdur();
-  const bmp = await createImageBitmap(dosya, { imageOrientation: "from-image" });
-  sonGorsel = bmp;
-  await calistir(bmp);
+  canliDurdur(); kameraKapat();
+  rozet("Fotoğraf hazırlanıyor…");
+  try {
+    const bmp = await kucult(await createImageBitmap(dosya, { imageOrientation: "from-image" }));
+    sonGorsel = bmp;
+    await calistir(bmp);
+  } catch (e) { console.error(e); rozet("Fotoğraf açılamadı", "hata"); }
 }
+
+/* ---------- Uygulama içi fotoğraf kamerası ----------
+   Telefonun kendi kamera uygulamasına geçilmez: Android o sırada bu uygulamayı bellekten atabiliyor
+   ve fotoğraf geri dönmüyordu. Yakınlaştırma: cihaz destekliyorsa kameranın kendi zoom'u, değilse dijital kırpma. */
+let kamAkis = null, kamIz = null, dogalZoom = false, zoomDeger = 1;
+async function kameraAc() {
+  if (!oturum) return rozet("Önce model yükleyin", "hata");
+  if (!navigator.mediaDevices?.getUserMedia) return $("galeri").click();
+  canliDurdur();
+  try {
+    kamAkis = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false });
+  } catch (e) { console.warn(e); return rozet("Kamera izni yok", "hata"); }
+  kamIz = kamAkis.getVideoTracks()[0];
+  const yet = kamIz.getCapabilities?.() || {};
+  dogalZoom = !!yet.zoom && yet.zoom.max > 1;
+  const z = $("zoom");
+  if (dogalZoom) { z.min = yet.zoom.min; z.max = Math.min(yet.zoom.max, 10); z.step = yet.zoom.step || 0.1; z.value = kamIz.getSettings().zoom || yet.zoom.min; }
+  else { z.min = 1; z.max = 5; z.step = 0.1; z.value = 1; }
+  if (yet.focusMode?.includes("continuous")) kamIz.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+  const v = $("video"); v.srcObject = kamAkis; v.hidden = false; await v.play();
+  $("sahne").classList.add("onizleme"); $("sahne").classList.remove("bos");
+  $("kameraKatman").hidden = false; $("ipucu").hidden = true;
+  zoomUygula(+z.value);
+  $("kameraAc").textContent = "Çek";
+  rozet(dogalZoom ? "Kamera · yakınlaştırma destekli" : "Kamera", "hazir");
+}
+function zoomUygula(d) {
+  const z = $("zoom");
+  d = Math.min(+z.max, Math.max(+z.min, d)); zoomDeger = d; z.value = d;
+  $("zoomDeger").textContent = d.toFixed(1) + "×";
+  if (dogalZoom) kamIz?.applyConstraints({ advanced: [{ zoom: d }] }).catch(() => {});
+  else $("video").style.transform = `scale(${d})`;
+}
+function kameraKapat() {
+  if (!kamAkis) return;
+  kamAkis.getTracks().forEach((t) => t.stop()); kamAkis = null; kamIz = null;
+  const v = $("video"); v.srcObject = null; v.hidden = true; v.style.transform = "";
+  $("sahne").classList.remove("onizleme"); $("kameraKatman").hidden = true;
+  $("kameraAc").textContent = "Fotoğraf çek";
+  if (!sonGorsel) { $("ipucu").hidden = false; $("sahne").classList.add("bos"); }
+}
+async function cek() {
+  if (!kamAkis) return;
+  const v = $("video"), d = $("deklansor"); d.disabled = true;
+  rozet("Çekiliyor…");
+  try {
+    let kare = null;
+    // Önce tam çözünürlüklü fotoğraf (Chrome/Android), olmazsa önizleme karesi
+    if (self.ImageCapture && kamIz) {
+      try { kare = await createImageBitmap(await new ImageCapture(kamIz).takePhoto()); } catch (e) { console.warn("takePhoto", e); }
+    }
+    if (!kare) kare = await createImageBitmap(v);
+    if (!dogalZoom && zoomDeger > 1.01) {           // dijital yakınlaştırma: ortadaki bölgeyi kırp
+      const w = kare.width / zoomDeger, h = kare.height / zoomDeger;
+      const k = await createImageBitmap(kare, (kare.width - w) / 2, (kare.height - h) / 2, w, h); kare.close?.(); kare = k;
+    }
+    kare = await kucult(kare);
+    kameraKapat();
+    sonGorsel = kare;
+    await calistir(kare);
+  } catch (e) { console.error(e); rozet("Çekilemedi: " + (e.message || e), "hata"); }
+  d.disabled = false;
+}
+// İki parmakla yakınlaştırma
+(() => {
+  let bas = 0, basZoom = 1;
+  const mesafe = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const s = $("sahne");
+  s.addEventListener("touchstart", (e) => { if (kamAkis && e.touches.length === 2) { bas = mesafe(e.touches); basZoom = zoomDeger; } }, { passive: true });
+  s.addEventListener("touchmove", (e) => { if (kamAkis && e.touches.length === 2 && bas) zoomUygula(basZoom * mesafe(e.touches) / bas); }, { passive: true });
+  s.addEventListener("touchend", () => { bas = 0; }, { passive: true });
+})();
 async function calistir(bmp) {
   if (mesgul) return; mesgul = true;
   rozet("Çalışıyor…");
@@ -230,6 +315,7 @@ async function calistir(bmp) {
 async function canliBaslat() {
   if (!oturum) return rozet("Önce model yükleyin", "hata");
   if (!navigator.mediaDevices?.getUserMedia) return rozet("Canlı mod HTTPS ister", "hata");
+  kameraKapat();
   try {
     canliAkis = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false });
   } catch (e) { return rozet("Kamera izni yok", "hata"); }
@@ -260,7 +346,10 @@ function canliDurdur() {
 }
 
 /* ---------- Olaylar ---------- */
-$("kamera").onchange = (e) => { gorselIsle(e.target.files[0]); e.target.value = ""; };
+$("kameraAc").onclick = () => (kamAkis ? cek() : kameraAc());
+$("deklansor").onclick = cek;
+$("kameraKapat").onclick = kameraKapat;
+$("zoom").oninput = (e) => zoomUygula(+e.target.value);
 $("galeri").onchange = (e) => { gorselIsle(e.target.files[0]); e.target.value = ""; };
 $("canli").onclick = () => (canliAkis ? canliDurdur() : canliBaslat());
 $("guven").oninput = (e) => { $("guvenDeger").textContent = (+e.target.value).toFixed(2); };

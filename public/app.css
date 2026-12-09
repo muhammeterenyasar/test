@@ -12,7 +12,7 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 main { max-width:560px; margin:0 auto; padding:16px; display:flex; flex-direction:column; gap:14px; }
 .sahne { position:relative; background:var(--surf); border:1px solid var(--cizgi); border-radius:16px; overflow:hidden; min-height:240px; display:grid; place-items:center; }
 .sahne canvas, .sahne video { width:100%; height:auto; display:block; }
-.sahne video { position:absolute; inset:0; height:100%; object-fit:cover; opacity:0; }
+.sahne video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; }
 .ipucu { text-align:center; color:var(--soluk); padding:30px; }
 .ipucu small { font-size:12px; opacity:.8; }
 .dugmeler { display:grid; grid-template-columns:1.25fr 1.1fr .75fr; gap:8px; }
@@ -40,3 +40,18 @@ input[type=range] { width:100%; accent-color:var(--altin); }
 .plakaMetin.supheli { color:var(--altin); }
 .kirpim { align-items:flex-start; }
 .kirpim canvas { max-width:48%; }
+/* Uygulama içi kamera */
+.sahne.onizleme { aspect-ratio:3/4; background:#000; touch-action:none; }
+.sahne.onizleme video { opacity:1; object-fit:contain; transform-origin:center; }
+.sahne.onizleme canvas, .sahne.onizleme .ipucu { display:none; }
+.kameraKatman { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:flex-end; gap:14px; padding:14px; background:linear-gradient(transparent 60%, rgba(0,0,0,.55)); }
+.kameraKatman[hidden] { display:none; }
+.zoomSatir { display:flex; align-items:center; gap:10px; color:#fff; font-size:13px; }
+.zoomSatir input { flex:1; }
+.zoomSatir b { min-width:44px; text-align:right; font-variant-numeric:tabular-nums; }
+.kameraAlt { display:flex; align-items:center; justify-content:space-between; }
+.yuvarlak { width:44px; height:44px; border-radius:50%; border:1px solid rgba(255,255,255,.35); background:rgba(0,0,0,.35); color:#fff; font-size:18px; }
+.yuvarlak.bos-yer { visibility:hidden; }
+.deklansor { width:72px; height:72px; border-radius:50%; border:4px solid #fff; background:var(--altin); box-shadow:0 0 0 3px rgba(0,0,0,.35); cursor:pointer; }
+.deklansor:active { transform:scale(.94); }
+.deklansor:disabled { opacity:.5; }
